@@ -1,0 +1,32 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite the preprint below."
+title: "MINE4Ms 4M entity recognition encoder and agentic 4M ontology workflow"
+version: 0.4.0
+date-released: 2026-12-06
+license: MIT
+authors:
+  - family-names: Amewudah
+    given-names: Philip
+    affiliation: "Institute for Data Science and Informatics, University of Missouri"
+  - family-names: Popescu
+    given-names: Mihail
+    affiliation: "Department of Biomedical Informatics, Biostatistics and Medical Epidemiology, University of Missouri"
+  - family-names: Powell
+    given-names: Kimberly R.
+    affiliation: "Sinclair School of Nursing, University of Missouri"
+preferred-citation:
+  type: article
+  title: "Identifying and representing the Age-Friendly 4Ms in nursing home care-team messages with agentic ontology engineering and self-trained entity recognition"
+  year: 2026
+  journal: "medRxiv"
+  notes: "Preprint submitted to medRxiv; add the DOI once posted."
+authors:
+  - family-names: Amewudah
+    given-names: Philip
+    affiliation: "Institute for Data Science and Informatics, University of Missouri"
+  - family-names: Popescu
+    given-names: Mihail
+    affiliation: "Department of Biomedical Informatics, Biostatistics and Medical Epidemiology, University of Missouri"
+  - family-names: Powell
+    given-names: Kimberly R.
+    affiliation: "Sinclair School of Nursing, University of Missouri"

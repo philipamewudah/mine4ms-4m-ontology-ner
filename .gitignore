@@ -1,0 +1,15 @@
+# never commit study data or outputs
+data/*
+!data/taxonomy/
+!data/lexicon/
+data/taxonomy/*
+data/lexicon/*
+!data/taxonomy/README.md
+!data/lexicon/README.md
+runs/
+*.jsonl
+*.xlsx
+*.sqlite
+__pycache__/
+.pytest_cache/
+*.egg-info/

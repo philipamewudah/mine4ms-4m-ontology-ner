@@ -1,0 +1,219 @@
+# MINE4Ms 4M entity recognition encoder — default configuration.
+# Paths are relative to the working directory unless absolute.
+
+seed: 42
+labels: [medication, mentation, mobility, what_matters]
+
+data:
+  gold_csv: data/raw/gold_dataset.csv                 # mediprocity_id, message, gold_spans
+  messages: data/raw/mediprocity_text_messages.xlsx   # Mediprocity export (csv or xlsx)
+  survey: data/raw/moqi_survey.xlsx                   # MOQI Qualtrics export (csv or xlsx)
+  processed_dir: data/processed
+  use_thread_context: true        # previous message in the same thread as segment B
+  context_max_chars: 400
+  scrub_names: true               # replace resident first/last names in text with [NAME]
+
+splits:
+  dir: data/splits
+  name: null                      # null = the locked main split; a derive-split name for the progressive arms
+  existing_split_file: null       # reuse the split from the earlier 4M-ER paper if available
+  test_size: 0.20
+  dev_size: 0.10                  # fraction of the remaining (non-test) messages
+  unmatched_policy: train_only    # gold messages with no resident ID: train_only (kept out of dev/test) | own_group
+  pretrain_exclude_heldout_residents: true    # Stage A skips dev/test residents' unlabelled messages, so
+  # expanded evaluation sets (sample-eval/add-eval) are never seen in pretraining, even unlabelled
+  silver_pool_exclude_heldout_residents: true  # silver/new gold never from a dev/test resident (pool + train guard).
+  # In the gold-free arm every gold resident is an evaluation resident; set false there if too few other
+  # residents remain, and report it: labels never come from gold, only the residents' unlabelled messages are shared
+  # grouping is always by resident (resident_id_number via the Mediprocity join); facility
+  # generalization is tested separately with `mine4ms lofo`
+  near_duplicate_jaccard: 0.90    # token-set Jaccard threshold for overlap removal
+
+survey_notes:
+  hindsight_phrases: configs/hindsight_phrases.txt
+  mask_mode: remove               # remove | placeholder
+  include_tiers: [low, moderate, higher_masked]   # ablation: drop tiers to test leakage
+  exclude_incident_ids: null      # file with Qualtrics.Incident.ID values held out of pretraining
+
+lexicon:
+  seed_file: data/lexicon/seed_4m_lexicon.csv     # term, m_domain
+  dir: data/lexicon                               # versioned lexicons are written here
+
+harvest:                          # automatic lexicon expansion from gold TRAINING spans
+  min_freq: 2                     # term must occur at least this often in training messages
+  cutoff_grid: [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]   # precision cutoff chosen on dev from this grid
+
+model:
+  backbone: emilyalsentzer/Bio_ClinicalBERT
+  max_length: 512
+
+stage_a:
+  output_dir: runs/stage_a
+  mask_prob: 0.15
+  span_mask_share: 0.5            # share of the masking budget given to 4M lexicon spans
+  none_span_examples: 2           # random non-lexicon spans per text for the span-domain head
+  span_head: true
+  span_loss_weight: 0.5           # lambda in L_A = L_MLM + lambda * L_span
+  epochs: 3
+  batch_size: 16
+  lr: 5.0e-5
+  weight_decay: 0.01
+  warmup_ratio: 0.06
+  grad_clip: 1.0
+
+stage_b:
+  init_from: runs/stage_a/backbone   # Stage A output; set to model.backbone to skip Stage A
+  output_dir: runs/stage_b
+  shared_layers: 8                # layers 1-8 shared and fine-tuned
+  lora_rank: 8
+  lora_alpha: 16
+  lora_dropout: 0.05
+  lora_targets: [query, value]
+  freeze_embeddings: false
+  loss: weighted                  # weighted | focal
+  focal_gamma: 2.0
+  m_weight_power: 0.5             # per-M weight = (max_count / count_M) ** power
+  silver_weight: 0.3              # loss weight for silver examples (gold = 1.0)
+  epochs: 10
+  batch_size: 16
+  lr: 3.0e-5
+  lora_lr: 3.0e-4
+  head_lr: 1.0e-3
+  weight_decay: 0.01
+  warmup_ratio: 0.1
+  grad_clip: 1.0
+  early_stopping_patience: 3      # on dev micro strict F1
+
+evaluate:
+  bootstrap_samples: 1000
+  ci: 0.95
+
+lofo:                             # leave-one-facility-out sensitivity analysis
+  output_dir: runs/lofo
+  min_test_messages: 20           # facilities with fewer gold messages are skipped and reported
+  dev_size: 0.10                  # dev split drawn from the 15 training facilities
+  bootstrap_samples: 200          # per-fold CIs; 0 to skip
+  keep_models: false              # fold checkpoints are deleted after evaluation to save disk
+
+eval_expansion:                   # expanded evaluation arm (mine4ms sample-eval / add-eval)
+  sample_size: 100                # messages per annotation batch
+
+assertion:                        # rule-based ConText-style tagger (mine4ms assert-spans)
+  pre_window: 6                   # words before the span searched for triggers
+  post_window: 3                  # words after the span
+
+loop:
+  dir: runs/loop
+  silver_min_confidence: 0.90
+  require_affirmed: true
+  audit_sample_size: 100          # silver spans per round for expert audit (50 for an author spot-check)
+  active_learning_size: 100
+  active_learning_band: [0.40, 0.70]   # confidence band exported for expert annotation
+  concept_candidates_size: 200    # confident unknown span texts exported for expert accept/reject
+  concept_candidate_min_freq: 2
+
+ontology:
+  dir: runs/ontology                      # one folder per version: runs/ontology/v0.1, v0.2, ...
+  seed_owl: data/taxonomy/4m_taxonomy_fixed.owl    # the expert seed taxonomy (all classes and links)
+  seed_lexicon: data/lexicon/seed_4m_lexicon.csv   # its converted terms, used as extra seed synonyms
+  base_iri: http://example.org/mine4ms/4m#         # replace with the project's persistent IRI before release
+  metadata:
+    title: Age-Friendly 4Ms Ontology for Nursing-Home Care
+    description: Concepts, types, 4M domains, relations and terminology mappings for What Matters, Medication, Mentation and Mobility evidence in nursing-home care-team text.
+    license: null                         # e.g. https://creativecommons.org/licenses/by/4.0/ (warning until set)
+    creator: null
+  umls:
+    meta_dir: null                        # UMLS release META folder (MRCONSO, MRSTY, MRDEF, MRREL)
+    db: data/umls/umls_4m.sqlite          # set to null to map without UMLS (seed and earlier versions only)
+    sources: [SNOMEDCT_US, RXNORM, LNC, MSH, ATC, MTH]
+  llm:
+    backend: ollama
+    model: qwen3:14b                      # mapper, meta-type, proposer, critic and relation agents
+    think: false
+    url: http://localhost:11434
+    temperature: 0.0
+    seed: 42
+    num_ctx: 8192
+    timeout: 180
+    cache: runs/ontology/llm_cache.jsonl  # every response, keyed by prompt hash (reruns are reproducible)
+  normalize:
+    cluster_similarity: 0.92              # near-equivalent surface forms of the same M become one cluster
+  retriever:
+    top_k_local: 5                        # seed taxonomy + earlier ontology versions
+    top_k_umls: 8
+    min_local_score: 0.60
+  mapper:
+    auto_accept_confidence: 0.85          # unreviewed decisions at or above this are accepted (random audit below)
+    min_lexical_support: 0.60             # a grounding whose strings don't resemble the term goes to review
+    strip_medication_context: true        # dose/route/frequency/order words -> the term is a mention of the drug
+  inventory:
+    normalize_drugs: true                 # RxNorm products and brands -> ingredient (needs MRREL in the index)
+  taxonomy:
+    embedding_model: cambridgeltl/SapBERT-from-PubMedBERT-fulltext   # concept representations; stage_a = loop encoder
+    embedding_pooling: cls                # SapBERT uses the CLS vector
+    use_terminology: true                 # UMLS ancestors (ATC, SNOMED CT, MeSH) as parents and grouping classes
+    terminology_sabs: [SNOMEDCT_US, MSH]  # ATC is added for drugs
+    terminology_depth: 4
+    terminology_group_ancestors: 3        # nearest ancestors considered for shared grouping classes
+    group_distance: 0.30                  # cohesive subtrees of the clustering tree (cosine distance)
+    max_cluster_size: 12
+    candidate_parents: 8                  # nearest placed concepts offered to the proposer per concept
+    max_candidates: 25
+    critic_batch: 15
+    critic_rounds: 2                      # proposer revisions after critic rejections (bounded loop)
+    place_seed_top_level: false           # seed classes directly under an M root stay directly under their type
+    retry_type_root: true                 # concepts left directly under their type are tried again next version
+    max_depth: 8
+    hub_max_children: 40
+  relations:
+    use_terminology: true                 # MED-RT may_treat / may_prevent / induces from the local UMLS
+    min_support: 2                        # co-mentions (message, or same resident within the window)
+    window_days: 3
+    max_pairs: 300                        # relation candidates typed per version
+  review:
+    seed: 42
+    audit_rate_grounded: 0.20             # share of high-confidence grounded terms audited (gate 1)
+    audit_rate_noise: 0.20
+    audit_rate_edges: 0.20                # share of critic-accepted is-a links audited (gate 2)
+    audit_rate_relations: 0.20
+    audit_rate_final: 0.10                # mappings, definitions and links sampled for the final check (gate 3)
+    audit_min: 30
+    meta_type_min_confidence: 0.80
+    relation_accept_confidence: 0.90      # unreviewed LLM relations below this are not asserted
+  reasoner:
+    run: true
+    java: null                            # path to java(.exe) if it is not on PATH
+  gates:
+    term_to_concept_accuracy: 0.90        # > target on the random audit of grounded terms
+    max_unresolved: 0.20                  # < target share of term clusters
+    metatype_kappa: 0.70                  # expert vs second expert (expert2_meta_type)
+    min_cq_answerable: 0                  # competency questions that must return answers
+    block_on: [structure, reasoner, obo, expert_block]   # failing any of these stops the release
+    allow_no_reasoner: false
+  release:
+    max_mention_tokens: 4                 # short mentions (e.g. "prn duoneb") enter the concept table
+    min_term_chars: 3
+  # UMLS semantic types (TUIs) allowed when retrieving candidates for each M
+  m_semantic_types:
+    medication: [T121, T200, T109, T195, T125, T127, T197, T123, T046, T037, T061, T058, T033, T184]
+    mentation: [T048, T041, T033, T184, T047, T053, T055, T060, T201, T046]
+    mobility: [T033, T184, T037, T040, T042, T074, T073, T061, T058, T201, T047, T190, T056, T060, T046]
+    what_matters: [T054, T055, T056, T058, T033, T170, T078, T041, T099, T101, T057, T065, T089, T080, T097]
+  # semantic type -> meta-type, used only as terminology evidence for the meta-type agent's answer
+  tui_meta_type_hint:
+    T121: Drug or drug class
+    T200: Drug or drug class
+    T195: Drug or drug class
+    T048: Mood or behaviour finding
+    T037: Fall or injury event
+    T074: Assistive device or equipment
+    T061: Therapy or intervention
+    T060: Assessment or screening
+    T184: Symptom or physical finding
+
+llm_review:                               # LLMs standing in for the experts (demonstration runs only)
+  reviewer_1: {model: gemma3:12b}         # decides; must differ from ontology.llm.model (the mapper)
+  reviewer_2: {model: llama3.1:8b}        # independent second rater (agreement, meta-type kappa)
+  consensus_ontology: true                # ontology decisions the two don't share -> ambiguous (unresolved)
+  seed: 42
+  cache: runs/llm_review_cache.jsonl

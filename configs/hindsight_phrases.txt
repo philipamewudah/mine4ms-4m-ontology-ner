@@ -1,0 +1,36 @@
+# Versioned hindsight phrase lexicon for MOQI survey free text (v0.1).
+# One phrase per line, optionally prefixed with a category and a tab.
+# Matching is case-insensitive on word boundaries. Ordinary transfer language
+# ("send out", "sent to ER") is deliberately NOT listed.
+counterfactual	could have been
+counterfactual	could've been
+counterfactual	should have
+counterfactual	should've
+counterfactual	might have been prevented
+counterfactual	might have been avoided
+counterfactual	would have been managed here
+counterfactual	could have been managed in the facility
+review	in retrospect
+review	on review
+review	upon review
+review	opportunity for improvement
+review	opportunities for improvement
+review	root cause
+review	lesson learned
+review	lessons learned
+process_failure	aprn not notified
+process_failure	not communicated to provider
+process_failure	not communicated to the provider
+process_failure	detected late
+process_failure	goals of care not discussed earlier
+outcome	admitted inpatient
+outcome	admitted to the hospital
+outcome	ed visit only
+outcome	returned same day
+outcome	returned to facility same day
+outcome	diagnosed at hospital with
+outcome	diagnosed in the hospital with
+outcome	died in hospital
+outcome	died in the hospital
+post_hoc	clinician insisted despite staff willing to manage
+post_hoc	no resources to keep resident here
